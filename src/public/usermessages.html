@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.5.1/styles/default.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.5.1/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.js"></script>
+    <title>User Messages</title>
+    <style>
+        :root {
+            --dark-gray : #26262A;
+            --dark-green : #01B636;
+            --dark-blue : #548AF7;
+            --dark-red : #DB5050;
+            --dark-yellow : #F8D500;
+            --dark-white : #FFFFFF;
+            --highlight-color: #FFD700; /* Gold color for highlighting */
+        }
+
+        body {
+            background-color: var(--dark-gray);
+            font-family: Arial, sans-serif;
+        }
+        p, h1, h2, h3, h4, h5, h6 {
+            color: var(--dark-white);
+        }
+        .chat-container {
+            width: 500px;
+            margin: 50px auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .messages {
+            height: 300px;
+            overflow-y: auto;
+            margin-bottom: 10px;
+            padding: 10px;
+            border: 1px solid #eee;
+        }
+
+        .messages div {
+            margin-bottom: 10px;
+        }
+
+        .user {
+            text-align: right;
+            color: var(--dark-white);
+        }
+
+        .bot {
+            text-align: left;
+            color: var(--dark-green);
+        }
+
+        .bot-node {
+            text-align: left;
+            color: var(--dark-red);
+        }
+
+        .timestamp {
+            font-size: 0.8em;
+            color: var(--dark-yellow);
+        }
+        .timestamp-user {
+            text-align: right;
+        }
+        .timestamp-bot {
+            text-align: left;
+        }
+
+        input[type="text"] {
+            width: 80%;
+            padding: 10px;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 10px;
+            font-size: 16px;
+        }
+        label {
+            padding: 10px;
+            font-size: 16px;
+            color: white;
+        }
+        .dialog {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: white;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            z-index: 1000;
+        }
+        .dialog-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 999;
+        }
+        .graph-container {
+            width: 80%;
+            height: 400px;
+            border: 1px solid #ccc;
+            margin-top: 10px;
+        }
+        
+    </style>
+</head>
+<body>
+    <div>
+        
+    </div>
+    <div class="chat-container" id="messagesDiv">
+        <button id="logout-button">Logout</button>
+        <label for="userSelect">Seleziona Utente:</label>
+        <select id="userSelect">
+            <option value="a1">Utente a1</option>
+            <option value="a2">Utente a2</option>
+            <option value="a3">Utente a3</option>
+            <option value="a4">Utente a4</option>
+            <option value="a5">Utente a5</option>
+            <option value="a6">Utente a6</option>
+            <option value="a7">Utente a7</option>
+            <option value="a8">Utente a8</option>
+            <option value="a9">Utente a9</option>
+            <option value="a9">Utente v1</option>
+            <option value="a9">Utente j2</option>
+            <option value="a9">Utente j3</option>
+        </select>
+        <button id="downloadCsvButton">Scarica CSV</button>
+        <div class="messages" id="messages"></div>
+        <input type="text" id="userMessage" placeholder="Scrivi un messaggio..." disabled/>
+        <button onclick="">Invia</button>
+    </div>
+    <div class="dialog-overlay" id="dialogOverlay"></div>
+    <div class="dialog" id="dialog">
+        <pre><code id="jsonContent" class="json"></code></pre>
+        <button id="closeDialog">Chiudi</button>
+    </div>
+    <div id="graphsContainer"></div>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const userSelect = document.getElementById('userSelect'); 
+            const downloadCsvButton = document.getElementById('downloadCsvButton');           
+            const messagesContainer = document.getElementById('messages');
+            const dialogOverlay = document.getElementById('dialogOverlay');
+            const dialog = document.getElementById('dialog');
+            const jsonContent = document.getElementById('jsonContent');
+            const closeDialog = document.getElementById('closeDialog');
+
+            const graphsContainer = document.getElementById('graphsContainer');
+            
+            downloadCsvButton.addEventListener('click', () => {
+                const userId = userSelect.value;
+                console.log(userId);
+                window.location.href = `/api/download-logs/${userId}`;
+            });
+
+            userSelect.addEventListener('change', async () => {                
+                const userId = userSelect.value;
+                await loadMessages(userId);
+            });
+        
+            async function loadMessages(userId) {   
+                messagesContainer.innerHTML = '';
+                graphsContainer.innerHTML = ''; // Clear existing graphs                                
+                try {
+                    const response = await fetch(`api/messages/${userId}`);
+                    const messages = await response.json();
+
+                    const sessions = {};
+
+                    // Raggruppa i messaggi per sessionId
+                    messages.forEach(message => {
+                        if (!sessions[message.sessionId]) {
+                            sessions[message.sessionId] = [];
+                        }
+                        sessions[message.sessionId].push(message);
+                    });
+
+                    // Crea un grafo per ogni sessionId
+                    count = 0;
+                    Object.keys(sessions).forEach(sessionId => {
+                        const sessionMessages = sessions[sessionId];
+                        const graphContainer = document.createElement('div');
+                        const sessionContainer = document.createElement('div');
+                        sessionContainer.innerHTML = `<h3>Sessione: ${sessionId}</h3>`;
+                        graphsContainer.appendChild(sessionContainer);
+                        graphContainer.classList.add('graph-container');
+                        graphsContainer.appendChild(graphContainer);
+                        const nodes = new vis.DataSet();
+                        const edges = new vis.DataSet();
+                        const network = new vis.Network(graphContainer, { nodes, edges }, {});
+                        let lastNodeId = null;
+                        let isFirstNode = true;
+
+                        sessionMessages.forEach(message => {
+                            const messageDiv = document.createElement('div');
+                            messageDiv.classList.add(message.msgType === 'agent' ? 'bot' : 'user');
+                            messageDiv.textContent = `${message.msgType === 'agent' ? 'Bot' : 'Utente'}: ${message.message}`;
+                            messagesContainer.appendChild(messageDiv);
+
+                            const timestampDiv = document.createElement('div');
+                            timestampDiv.classList.add(message.msgType === 'agent' ? 'timestamp-bot' : 'timestamp-user');
+                            timestampDiv.classList.add('timestamp');
+                            timestampDiv.textContent = `Timestamp: ${message.timestamp}`;
+                            messagesContainer.appendChild(timestampDiv);
+
+                            if (message.currNode) {
+                                const nodeDiv = document.createElement('div');
+                                nodeDiv.classList.add('bot-node');
+                                nodeDiv.textContent = `CurrNode: ${message.currNode}`;
+                                messagesContainer.appendChild(nodeDiv);
+                                // Aggiungi il nodo al grafo
+                                const nodeId = message.currNode;
+                                if (!nodes.get(nodeId)) {
+                                    nodes.add({ 
+                                        id: nodeId, 
+                                        label: nodeId,
+                                        color: isFirstNode ? "#FFD700" : undefined
+                                    });
+                                    isFirstNode = false;
+                                }
+                                if (lastNodeId !== null) {
+                                    edges.add({ from: lastNodeId, to: nodeId, label:count.toString(), arrows: 'to'  });
+                                }
+                                lastNodeId = nodeId;
+                                count++;
+                            }
+                            if (message.currNode === 'exportAgent' && message.ruleJson) {
+                                const ruleJsonButton = document.createElement('button');
+                                ruleJsonButton.textContent = 'Visualizza Rule JSON';
+                                ruleJsonButton.addEventListener('click', () => {
+                                    jsonContent.textContent = JSON.stringify(message.ruleJson, null, 2);
+                                    hljs.highlightElement(jsonContent);
+                                    dialogOverlay.style.display = 'block';
+                                    dialog.style.display = 'block';
+                                });
+                                messagesContainer.appendChild(ruleJsonButton);
+                            } else if(message.currNode === 'summarizeAgent') {
+                                count = 0;
+                            }
+                        });
+                    });
+                } catch (error) {
+                    console.error('Error fetching messages:', error);
+                }
+            }
+            closeDialog.addEventListener('click', () => {
+                dialogOverlay.style.display = 'none';
+                dialog.style.display = 'none';
+            });
+            // Load messages for the default selected user on page load
+            loadMessages(userSelect.value);
+        });
+        let logoutButton = document.getElementById('logout-button');
+        logoutButton.addEventListener('click', logout);
+
+        function logout() {
+            // Effettua una richiesta per il logout
+            fetch('/api/logout', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+            })
+                .then(response => {
+                    if (response.ok) {
+                        // Reindirizza alla pagina di login
+                        window.location.href = '/login';
+                    } else {
+                        console.error('Errore durante il logout');
+                    }
+                })
+                .catch(error => {
+                    console.error('Errore:', error);
+                });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+    "watch": ["src"],
+    "events": {
+      "start": "cls || clear"
+    },
+    "ext": "ts",
+    "exec": "ts-node ./src/server-xr.ts"
+  }
+  

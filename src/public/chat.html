@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="it">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <title>Chatbot</title>
+    <style>
+        :root {
+            --dark-gray: #26262A;
+            --dark-green: #01B636;
+            --dark-blue: #548AF7;
+            --dark-red: #DB5050;
+            --dark-yellow: #F8D500;
+            --dark-white: #FFFFFF;
+        }
+
+        body {
+            background-color: var(--dark-gray);
+            font-family: Arial, sans-serif;
+        }
+
+        p, h1, h2, h3, h4, h5, h6 {
+            color: var(--dark-white);
+        }
+
+        .chat-container {
+            width: 500px;
+            margin: 50px auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .messages {
+            height: 300px;
+            overflow-y: auto;
+            margin-bottom: 10px;
+            padding: 10px;
+            border: 1px solid #eee;
+        }
+
+        .messages div {
+            margin-bottom: 10px;
+        }
+
+        .user {
+            text-align: right;
+            color: var(--dark-white);
+        }
+
+        .bot {
+            text-align: left;
+            color: var(--dark-green);
+        }
+
+        .bot p {
+            text-align: left;
+            color: var(--dark-green);
+        }
+
+        .bot strong {
+            font-weight: bold;
+            color: var(--dark-yellow); /* optional highlight */
+        }
+
+        .bot ul {
+            margin-left: 20px;
+            list-style-type: disc;
+        }
+
+        .bot ol {
+            margin-left: 20px;
+            list-style-type: decimal;
+        }
+
+        .bot-node {
+            text-align: left;
+            color: var(--dark-red);
+        }
+
+        input[type="text"] {
+            width: 80%;
+            padding: 10px;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 10px;
+            font-size: 16px;
+        }
+    </style>
+</head>
+
+<body>
+<div class="chat-container">
+    <button id="logout-button">Logout</button>
+    <a href="usermessages" style="color: white;">Carica i log</a>
+    <div class="messages" id="messages">
+        <div id="waitFirstMsg" style="color: gray; font-style: italic;">
+            Waiting for first message...
+        </div>
+    </div>
+    <input type="text" id="userMessage" placeholder="Scrivi un messaggio..."/>
+    <button onclick="sendMessage()">Invia</button>
+</div>
+
+<script>
+    const messagesDiv = document.getElementById('messages');
+
+    // Funzione per scorrere automaticamente in basso
+    function scrollToBottom() {
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+
+    let inputElement = document.getElementById('userMessage')
+    inputElement.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault(); // Evita che l'input si comporti in modo predefinito (ad esempio, vai a capo)
+            sendMessage();
+        }
+    });
+    let logoutButton = document.getElementById('logout-button');
+    logoutButton.addEventListener('click', logout);
+
+    function logout() {
+        // Effettua una richiesta per il logout
+        fetch('/api/logout', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+        })
+            .then(response => {
+                if (response.ok) {
+                    // Reindirizza alla pagina di login
+                    window.location.href = '/login';
+                } else {
+                    console.error('Errore durante il logout');
+                }
+            })
+            .catch(error => {
+                console.error('Errore:', error);
+            });
+    }
+
+    // Funzione per inviare un messaggio
+    function sendMessage(text) {
+        console.log("Send message");
+        const userMessage = text || document.getElementById('userMessage').value;
+        console.log("B0");
+
+        if (userMessage.trim() === '') return;
+        console.log("B1");
+
+        // Aggiungi il messaggio dell'utente nella chat
+        if (text === undefined) {
+            const userMessageDiv = document.createElement('div');
+            userMessageDiv.classList.add('user');
+            userMessageDiv.textContent = `Utente: ${userMessage}`;
+            messagesDiv.appendChild(userMessageDiv);
+        }
+        console.log("B2");
+
+
+        // Invia la richiesta al backend
+        fetch('/api/message', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({message: userMessage}),
+        })
+            .then(response => response.json())
+            .then(data => {
+                console.log("B3");
+
+                removeWaitMessage(); // remove placeholder when first message comes in
+
+                // Aggiungi la risposta del bot nella chat
+                const botNodeDiv = document.createElement('div');
+                botNodeDiv.classList.add('bot-node');
+                botNodeDiv.textContent = `CurrNode: ${data.currNode}`;
+                messagesDiv.appendChild(botNodeDiv);
+
+                const botMessageDiv = document.createElement('div');
+                botMessageDiv.classList.add('bot');
+                // botMessageDiv.textContent = `RuleBot: ${data.message}`;
+                botMessageDiv.innerHTML = marked.parse(`RuleBot: ${data.message}`);
+                if (data.currNode === 'exportAgent') {
+                    console.log("Automation description", data.description);
+                }
+
+                messagesDiv.appendChild(botMessageDiv);
+
+                // Scorri verso il basso la chat
+                messagesDiv.scrollTop = messagesDiv.scrollHeight;
+            });
+        console.log("C");
+        // Scorri verso il basso la chat
+        scrollToBottom();
+
+        // Pulisci l'input
+        document.getElementById('userMessage').value = '';
+    }
+
+    function removeWaitMessage() {
+        const waitDiv = document.getElementById('waitFirstMsg');
+        if (waitDiv) {
+            waitDiv.remove();
+        }
+    }
+</script>
+
+<script>
+    window.onload = function () {
+        sendMessage("Ciao, presentati e dimmi cosa sai fare.");
+    }
+</script>
+</body>
+
+</html>

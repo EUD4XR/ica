@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login</title>
+    <style>
+        :root {
+            --dark-gray : #26262A;
+            --dark-green : #01B636;
+            --dark-blue : #548AF7;
+            --dark-red : #DB5050;
+            --dark-yellow : #F8D500;
+            --dark-white : #FFFFFF;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: var(--dark-gray);
+        }
+        p, h1, h2, h3, h4, h5, h6 {
+            color: var(--dark-white);
+        }
+        .login-container {
+            width: 500px;
+            margin: 50px auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        input[type="text"], input[type="password"] {
+            width: 80%;
+            padding: 10px;
+            font-size: 16px;
+        }
+        button {
+            padding: 10px;
+            font-size: 16px;
+        }
+        #errorMessage {
+            color: red;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="login-container">
+        <h2>Login</h2>
+        <input type="text" id="username" placeholder="Username" />
+        <br /><br />
+        <input type="password" id="password" placeholder="Password" />
+        <br /><br />
+        <button onclick="login()">Accedi</button>
+        <p id="errorMessage">Credenziali errate. Riprova.</p>
+    </div>
+
+    <script>
+        function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            fetch('/api/login', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ username, password }),
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Reindirizza alla chat dopo il login
+                    localStorage.setItem('initialBotMessage', data.initialMessage);
+                    localStorage.setItem('initialBotNode', data.currNode);
+                    window.location.href = '/chat';
+                } else {
+                    document.getElementById('errorMessage').style.display = 'block';
+                }
+            });
+        }
+    </script>
+</body>
+</html>
