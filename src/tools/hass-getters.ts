@@ -54,18 +54,32 @@ async function getVirtualDevicesInfo(onlyObjects: boolean = false, objectNames: 
 }
 
 async function listObjectsInfo(asString: boolean = true) {
-    const url = secrets.settings.HASS.url + env.HASS_ENDPOINTS.list_objects
+    const url = secrets.settings.HASS.url + env.HASS_ENDPOINTS.objects
     const token = secrets.settings.HASS.token
 
     let res = await makeHttpRequest(
         url,
         token,
         'GET'
-    );
+    )
+
+    let list_real_objects =  Object.values(res.real_objects || {}).map((obj: any) => { // {device_id: string;  name: string; manufacture: string | null; model: string}
+        return {
+            name: obj.name
+        }
+    })
+
+    let list_virtual_objects = res.virtual_objects.map((obj: { name: string;  components: string[]; description: Record<string, string> | null}) => {
+        return {
+            name: obj.name
+        }
+    })
+
+    let lst_all = list_real_objects.concat(list_virtual_objects)
 
     return asString ?
-        JSON.stringify(res)
-        : res;
+        JSON.stringify(lst_all)
+        : lst_all;
 }
 
 async function getRealVirtualDevicesInfo(asString: boolean = true) {

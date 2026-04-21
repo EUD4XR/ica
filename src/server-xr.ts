@@ -38,6 +38,8 @@ import {
 import { killPort } from "./kill-port";
 import {readConfig, writeConfig} from "./read-write-config";
 import {env} from "./env";
+import { updateVectorStoreFromAPI } from './build-vector-store';
+
 const API_KEY = secrets.settings.OPENAI.API_KEY;
 process.env.CHATBOT_API_KEY = API_KEY;
 process.env.OPENAI_API_KEY = API_KEY;
@@ -233,6 +235,38 @@ app.post('/api/message', isAuthenticated, async (req: Request, res: Response) =>
             nextNode = initialMessages.currNode || "rootAgent";
             session.isFirstMsg = false;
         }
+
+        (async () => {
+            try{
+                logger.info("[BACKGROUND] Recupero status oggetti tramtite /api/objects collegamento a HomeAssistant");
+                
+                const HA_URL = "http://localhost:8123/api/eud4xr/objects"
+                const HA_TOKEN = secrets.settings.HASS.token
+
+                //chiamata all'api
+                const objResponse = await fetch(HA_URL, {
+                    method: "GET",
+                    headers: {
+                        "Authorization": `Bearer ${HA_TOKEN}`,
+                        "Content-Type": "application/json"
+                    }
+                })
+                if(!objResponse.ok) throw new Error("Impossibile contattare api/eud4xr/objects");
+
+                const objectsData = await objResponse.json();
+
+                //aggiornamento vs
+                if(objectsData && objectsData.virtual_objects){
+                    logger.info("[BACKGROUND] Dati ricevuti, rigenerazione del vector-store")
+                    await updateVectorStoreFromAPI(objectsData.virtual_objects);
+                    logger.info("[BACKGROUND] Aggiornamento completato")
+                } else{
+                    logger.info("[BACKGROUND] errore generazioen dati")
+                }
+            } catch (bgError: any){
+                logger.error("[BACKGROUND] Errore aggiornamento asincrono: " + bgError.message);
+            }
+        })();
 
         // init bot response
         let response = {

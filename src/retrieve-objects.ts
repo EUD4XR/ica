@@ -3,6 +3,7 @@ import path from "path";
 import OpenAI from "openai";
 import {secrets} from "./secrets";
 import {AzureChatOpenAI, ChatOpenAI, AzureOpenAIEmbeddings} from "@langchain/openai";
+import { logger } from "./utils/logger";
 
 type VectorDocument = {
     id: string;
@@ -61,13 +62,18 @@ export async function retrieveRelevantObjects(
     topK: number = 10,
     threshold: number = 0.75
 ): Promise<string[]> {
-    if (!fs.existsSync(VECTOR_STORE_PATH)) {
-        throw new Error("vector-store.json not found");
+    let rawData = "";
+    try {
+        if (fs.existsSync(VECTOR_STORE_PATH)) {
+            rawData = fs.readFileSync(VECTOR_STORE_PATH, "utf-8");
+        }
+    } catch (e) {
+        logger.warn("Impossibile leggere il vector-store, procedo senza contesto.");
     }
 
-    const vectorStore: VectorDocument[] = JSON.parse(
-        fs.readFileSync(VECTOR_STORE_PATH, "utf-8")
-    );
+    var vectorStore: VectorDocument[] = [];
+    if(rawData)
+        vectorStore = JSON.parse(rawData);
 
     const queryText = userMessages.join("\n");
 
