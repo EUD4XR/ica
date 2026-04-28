@@ -236,38 +236,6 @@ app.post('/api/message', isAuthenticated, async (req: Request, res: Response) =>
             session.isFirstMsg = false;
         }
 
-        (async () => {
-            try{
-                logger.info("[BACKGROUND] Recupero status oggetti tramtite /api/objects collegamento a HomeAssistant");
-                
-                const HA_URL = "http://localhost:8123/api/eud4xr/objects"
-                const HA_TOKEN = secrets.settings.HASS.token
-
-                //chiamata all'api
-                const objResponse = await fetch(HA_URL, {
-                    method: "GET",
-                    headers: {
-                        "Authorization": `Bearer ${HA_TOKEN}`,
-                        "Content-Type": "application/json"
-                    }
-                })
-                if(!objResponse.ok) throw new Error("Impossibile contattare api/eud4xr/objects");
-
-                const objectsData = await objResponse.json();
-
-                //aggiornamento vs
-                if(objectsData && objectsData.virtual_objects){
-                    logger.info("[BACKGROUND] Dati ricevuti, rigenerazione del vector-store")
-                    await updateVectorStoreFromAPI(objectsData.virtual_objects);
-                    logger.info("[BACKGROUND] Aggiornamento completato")
-                } else{
-                    logger.info("[BACKGROUND] errore generazioen dati")
-                }
-            } catch (bgError: any){
-                logger.error("[BACKGROUND] Errore aggiornamento asincrono: " + bgError.message);
-            }
-        })();
-
         // init bot response
         let response = {
             currNode: "",
@@ -377,6 +345,41 @@ app.post('/api/message', isAuthenticated, async (req: Request, res: Response) =>
             return;
         }
         logger.debug(`[/api/message] Returning ${JSON.stringify(dataResponse)}`);
+
+        (async () => {
+            const startThreadUpdate = performance.now()
+            try{
+                logger.info("[BACKGROUND] Recupero status oggetti tramtite /api/objects collegamento a HomeAssistant");
+                
+                const HA_URL = "http://localhost:8123/api/eud4xr/objects"
+                const HA_TOKEN = secrets.settings.HASS.token
+
+                //chiamata all'api
+                const objResponse = await fetch(HA_URL, {
+                    method: "GET",
+                    headers: {
+                        "Authorization": `Bearer ${HA_TOKEN}`,
+                        "Content-Type": "application/json"
+                    }
+                })
+                if(!objResponse.ok) throw new Error("Impossibile contattare api/eud4xr/objects");
+
+                const objectsData = await objResponse.json();
+
+                //aggiornamento vs
+                if(objectsData && objectsData.virtual_objects){
+                    logger.info("[BACKGROUND] Dati ricevuti, rigenerazione del vector-store")
+                    await updateVectorStoreFromAPI(objectsData.virtual_objects);
+                    logger.info("[BACKGROUND] Aggiornamento completato")
+                    const endThreadUpdate = performance.now()
+                    console.log(`[BACKGROUND] Tempo impiegato: ${(Number)((endThreadUpdate - startThreadUpdate)/1000).toFixed(3)}s`);
+                } else{
+                    logger.info("[BACKGROUND] errore generazioen dati")
+                }
+            } catch (bgError: any){
+                logger.error("[BACKGROUND] Errore aggiornamento asincrono: " + bgError.message);
+            }
+        })();
 
         // save config and return answer
         res.json(dataResponse);
