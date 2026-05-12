@@ -21,6 +21,7 @@ import {
 import {generateJSONAutomation} from "./tools/hass-automations";
 import {generateJSONProcedure} from "./tools/hass-taskModelling";
 import {extractPlan, updatePlan} from "./tools/extract-plan";
+import { getRealVirtualDevicesInfo } from './tools/hass-getters';
 import {ResponseRouterSchema} from "./output-structures/router-structure";
 import {logger} from "./utils/logger";
 import {RunnableConfig} from "@langchain/core/runnables";
@@ -214,6 +215,8 @@ app.post('/api/message', isAuthenticated, async (req: Request, res: Response) =>
     logger.debug("************************ START api/message ************************")
     const startPerf = performance.now();
 
+    syncVectorStore(res)
+
     try{
         const userMessage = req.body.message;
         const session = req.session as CustomSessionData
@@ -345,41 +348,6 @@ app.post('/api/message', isAuthenticated, async (req: Request, res: Response) =>
             return;
         }
         logger.debug(`[/api/message] Returning ${JSON.stringify(dataResponse)}`);
-
-        (async () => {
-            const startThreadUpdate = performance.now()
-            try{
-                logger.info("[BACKGROUND] Recupero status oggetti tramtite /api/objects collegamento a HomeAssistant");
-                
-                const HA_URL = "http://localhost:8123/api/eud4xr/objects"
-                const HA_TOKEN = secrets.settings.HASS.token
-
-                //chiamata all'api
-                const objResponse = await fetch(HA_URL, {
-                    method: "GET",
-                    headers: {
-                        "Authorization": `Bearer ${HA_TOKEN}`,
-                        "Content-Type": "application/json"
-                    }
-                })
-                if(!objResponse.ok) throw new Error("Impossibile contattare api/eud4xr/objects");
-
-                const objectsData = await objResponse.json();
-
-                //aggiornamento vs
-                if(objectsData && objectsData.virtual_objects){
-                    logger.info("[BACKGROUND] Dati ricevuti, rigenerazione del vector-store")
-                    await updateVectorStoreFromAPI(objectsData.virtual_objects);
-                    logger.info("[BACKGROUND] Aggiornamento completato")
-                    const endThreadUpdate = performance.now()
-                    console.log(`[BACKGROUND] Tempo impiegato: ${(Number)((endThreadUpdate - startThreadUpdate)/1000).toFixed(3)}s`);
-                } else{
-                    logger.info("[BACKGROUND] errore generazioen dati")
-                }
-            } catch (bgError: any){
-                logger.error("[BACKGROUND] Errore aggiornamento asincrono: " + bgError.message);
-            }
-        })();
 
         // save config and return answer
         res.json(dataResponse);
@@ -659,6 +627,10 @@ app.listen(port, "0.0.0.0", () => {
 app.get('/usermessages', isAuthenticated, (req: Request, res: Response) => {
     res.sendFile(__dirname + '/public/usermessages.html');
 });
+
+app.post('/api/notify-update', async (req, res) => {
+    await syncVectorStore(res);
+})
 
 //endregion
 
@@ -1053,6 +1025,29 @@ async function getNextNode(state: typeof StateAnnotation.State) {
         }
     );
     return nextNode;
+}
+
+async function syncVectorStore(res: any){
+    const startThreadUpdate = performance.now()
+    try{
+        logger.info("[BACKGROUND] Recupero status oggetti tramtite /api/objects collegamento a HomeAssistant");
+        
+        let objectsData = await getRealVirtualDevicesInfo();
+        objectsData = JSON.parse(objectsData)
+
+        //aggiornamento vs
+        if(objectsData && objectsData.virtual_objects){
+            logger.info("[BACKGROUND] Dati ricevuti, rigenerazione del vector-store")
+            await updateVectorStoreFromAPI(objectsData.virtual_objects);
+            logger.info("[BACKGROUND] Aggiornamento completato")
+            const endThreadUpdate = performance.now()
+            console.log(`[BACKGROUND] Tempo impiegato: ${(Number)((endThreadUpdate - startThreadUpdate)/1000).toFixed(3)}s`);
+        } else{
+            logger.info("[BACKGROUND] errore generazione dati")
+        }
+    } catch (bgError: any){
+        logger.error("[BACKGROUND] Errore aggiornamento asincrono: " + bgError.message);
+    }
 }
 
 //endregion

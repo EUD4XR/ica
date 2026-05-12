@@ -101,6 +101,8 @@ const SecondaryLLM = READY2USE_GPT41_GPT_Settings
 const ReasoningLLM = READY2USE_GPT41_GPT_Settings
 //
 
+export const RetrievalMethod: string = "dot_product"
+
 export const env = {
     // retriever
     RETRIEVE_NUM_LAST_MESSAGES,

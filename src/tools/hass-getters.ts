@@ -196,7 +196,6 @@ async function getAvailableECAScripts()
     return res
 }
 
-
 export {
     makeHttpRequest,
     getVirtualCapabilities,

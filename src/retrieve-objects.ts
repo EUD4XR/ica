@@ -4,6 +4,8 @@ import OpenAI from "openai";
 import {secrets} from "./secrets";
 import {AzureChatOpenAI, ChatOpenAI, AzureOpenAIEmbeddings} from "@langchain/openai";
 import { logger } from "./utils/logger";
+import {RetrievalMethod} from "./env"
+import { performance } from 'perf_hooks';
 
 type VectorDocument = {
     id: string;
@@ -32,6 +34,47 @@ function cosineSimilarity(a: number[], b: number[]): number {
         return 0
     }
 }
+
+function dotProduct(a: number[], b:number[]): number {
+    let sum = 0;
+
+    for(let i = 0; i < a.length; i++)
+        sum += a[i] * b[i];
+
+    return sum;
+}
+
+function euclideanDistance(a: number[], b:number[]): number {
+    let sum = 0;
+
+    for(let i = 0; i < a.length; i++){
+        const diff = a[i] - b[i];
+        sum += diff * diff;
+    }
+
+    return Math.sqrt(sum);
+}
+
+function manhattan(a: number[], b: number[]): number{
+    let sum = 0;
+
+    for(let i = 0; i < a.length; i++)
+        sum += Math.abs(a[i]-b[i])
+
+    return sum;
+}
+
+function hammingDistance(a: number[], b: number[]): number{
+    let differences = 0;
+
+    for(let i = 0; i < a.length; i++)
+       if(a[i] != b[i])
+            differences++;
+
+    return differences;
+}
+
+
 
 async function embed(text: string): Promise<number[]> {
     // azure
@@ -77,12 +120,64 @@ export async function retrieveRelevantObjects(
 
     const queryText = userMessages.join("\n");
 
+    const startTime = performance.now(); //inizio cronometro
+
     const queryEmbedding = await embed(queryText);
 
-    const scored = vectorStore.map((doc) => ({
-        doc,
-        score: cosineSimilarity(queryEmbedding, doc.embedding),
-    }));
+    let selectedMethod: (a: number[], b: number[]) => number;
+
+    switch (RetrievalMethod){
+        case "cosine_similarity": selectedMethod = cosineSimilarity
+            break;
+        case "dot_product": selectedMethod = dotProduct 
+            break;
+        case "euclidean_distance": selectedMethod = euclideanDistance
+            break;
+        case "manhattan": selectedMethod = manhattan
+            break;
+        case "hamming_distance": selectedMethod = hammingDistance
+            break;
+        default:
+            selectedMethod = cosineSimilarity; 
+        break;
+    }
+
+    const scored = vectorStore.map((doc) => {
+        const raw = selectedMethod(queryEmbedding, doc.embedding);
+        
+        //conversione delle distanze in "punteggi di similarità" perchè hamming, euclidean e manhattan lavorano al contrario
+        const isDistance = ["euclidean_distance", "manhattan", "hamming_distance"].includes(RetrievalMethod);
+        const score = isDistance ? 1 / (1 + raw) : raw;
+
+        return { doc, score }
+    });
+
+    const sorted = scored.sort((a, b) => b.score - a.score);
+    const endTime = performance.now(); //fine cronometro
+
+    const duration = (endTime - startTime).toFixed(4); //tempo in millisecondi
+
+    //stampe per testing
+    console.log(`METODO USATO: ${RetrievalMethod}`);
+    console.log(`QUERY UTENTE: "${queryText}"`);
+    console.log(`TEMPO DI RISPOSTA: ${duration} ms`);
+
+     if (sorted.length > 0) {
+        const best = sorted[0];
+        console.log(`PUNTEGGI TROVATI: ${sorted.length}`);
+        console.log(`CONFIDENZA (SCORE): ${best.score.toFixed(6)}`);
+
+        //calcoliamo il GAP dal secondo classificato
+        if (sorted.length > 1) {
+            const gap = (best.score - sorted[1].score).toFixed(6);
+            console.log(`GAP DI CONFIDENZA: ${gap}`);
+        }
+
+        console.log(`SOGLIA SUPERATA: ${best.score >= threshold ? "SI" : "NO"}`);
+        console.log(`OGGETTO VINCITORE: ${best.doc.content.substring(0, 80)}...`);
+    } else {
+        console.log("NESSUN MATCH TROVATO");
+    }
 
     const filtered = scored
         .filter((item) => item.score >= threshold)
